@@ -434,6 +434,68 @@ button {
   color: var(--text-2);
 }
 
+/* Pause */
+
+.pause {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--card);
+  animation: enter 320ms var(--ease) both;
+}
+.pause-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+.pause-text {
+  color: var(--text-2);
+}
+.pause .actions {
+  margin-top: 8px;
+}
+.feelings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 4px;
+}
+.breathe {
+  align-items: center;
+  padding: 16px 12px;
+  text-align: center;
+}
+.breathe .actions {
+  justify-content: center;
+}
+.breathe .link {
+  margin-left: 0;
+}
+.breath {
+  height: 80px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.breath .fig {
+  transform-origin: 50% 100%;
+  animation: breathe 10s ease-in-out infinite;
+}
+.breath.still .fig {
+  animation: none;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.82);
+  }
+  40% {
+    transform: scale(1.12);
+  }
+}
+
 /* Detail */
 
 .detail {
@@ -723,6 +785,8 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .row,
+  .pause,
+  .breath .fig,
   .fig *,
   .icon.spin svg {
     animation: none !important;

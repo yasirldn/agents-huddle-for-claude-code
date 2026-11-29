@@ -59,7 +59,7 @@ export function loadDemo(huddle, view = "list") {
         ],
       },
     });
-  } else if (view !== "collapsed") {
+  } else if (!["collapsed", "pause", "breathe"].includes(view)) {
     huddle.addRequest("permission", {
       session_id: "b",
       cwd: `${WORK}\\recipe-app`,

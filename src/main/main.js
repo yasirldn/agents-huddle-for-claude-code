@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDemo } from "./demo.js";
+import { PauseTracker } from "./pause.js";
 import { goToSession } from "./go-to.js";
 import * as hooks from "./hooks-config.js";
 import { createHookServer } from "./server.js";
@@ -70,8 +71,24 @@ const writeJson = (file, value) => {
   }
 };
 
-const config = { sound: false, collapsed: false, position: null, holdSeconds: hooks.DEFAULT_HOLD_SECONDS, ...(demo ? {} : readJson(configFile, {})) };
+const config = {
+  sound: false,
+  collapsed: false,
+  position: null,
+  holdSeconds: hooks.DEFAULT_HOLD_SECONDS,
+  pauseReminders: true,
+  pauseOpenSessions: 5,
+  pauseBusyMinutes: 90,
+  pauseRepeatMinutes: 60,
+  ...(demo ? {} : readJson(configFile, {})),
+};
 const huddle = new Huddle();
+const pause = new PauseTracker({
+  openLimit: config.pauseOpenSessions,
+  busyMinutes: config.pauseBusyMinutes,
+  repeatMinutes: config.pauseRepeatMinutes,
+  enabled: config.pauseReminders,
+});
 const held = new Map();
 let win = null;
 let tray = null;
@@ -279,6 +296,17 @@ function buildTrayMenu() {
   const items = [
     { label: onDisplay() ? "Minimise the widget" : "Show the widget", click: toggleWindow },
     { label: "Move back to the top right corner", click: resetPosition },
+    {
+      label: "Pause reminders",
+      type: "checkbox",
+      checked: config.pauseReminders,
+      click: (item) => {
+        config.pauseReminders = item.checked;
+        pause.setEnabled(item.checked);
+        writeJson(configFile, config);
+        onChange();
+      },
+    },
     { type: "separator" },
     { label: connected ? "Disconnect Claude Code" : "Connect Claude Code", enabled: !demo, click: () => (connected ? disconnect() : connect()) },
   ];
@@ -366,10 +394,16 @@ function openSession(sessionId) {
 
 let pushTimer = null;
 let saveTimer = null;
+// What the page draws: the sessions, and a pause offer when one is due.
+function snapshot() {
+  const state = huddle.snapshot();
+  return { ...state, pause: demo && (startView === "pause" || startView === "breathe") ? { reason: "busy", open: state.sessions.length, minutes: 96 } : pause.update(state.sessions) };
+}
+
 function onChange() {
   pushTimer ??= setTimeout(() => {
     pushTimer = null;
-    win?.webContents.send("state", huddle.snapshot());
+    win?.webContents.send("state", snapshot());
   }, 40);
   if (demo) return;
   saveTimer ??= setTimeout(() => {
@@ -392,13 +426,17 @@ function loadIcons() {
 
 function wireIpc() {
   const icons = loadIcons();
-  ipcMain.handle("boot", () => ({ icons, config, demo, view: startView, connection: connection(), ...huddle.snapshot() }));
+  ipcMain.handle("boot", () => ({ icons, config, demo, view: startView, connection: connection(), ...snapshot() }));
   ipcMain.handle("connect", () => connect());
   ipcMain.on("decide", (_event, id, choice) => decide(String(id), String(choice)));
   ipcMain.on("answer", (_event, id, answers) => answer(String(id), answers));
   ipcMain.on("dismiss", (_event, sessionId) => huddle.dismiss(String(sessionId)));
   ipcMain.on("open", (_event, sessionId) => openSession(String(sessionId)));
   ipcMain.on("minimize", minimizeWindow);
+  ipcMain.on("pause-closed", () => {
+    pause.close();
+    onChange();
+  });
   ipcMain.on("resize", (_event, height) => Number.isFinite(height) && fitHeight(height));
   ipcMain.on("config", (_event, patch) => {
     if (typeof patch?.sound === "boolean") config.sound = patch.sound;
@@ -449,7 +487,11 @@ if (!demo && !app.requestSingleInstanceLock()) {
     if (demo) loadDemo(huddle, startView);
     else huddle.restore(readJson(stateFile, null));
     huddle.subscribe(onChange);
-    setInterval(() => huddle.sweep(), 30_000);
+    // The sweep also lets a pause offer appear when nothing else has changed.
+    setInterval(() => {
+      huddle.sweep();
+      onChange();
+    }, 30_000);
     wireIpc();
     createWindow();
     createTray();

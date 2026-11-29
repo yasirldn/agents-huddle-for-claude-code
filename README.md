@@ -17,6 +17,7 @@ A small always-on-top widget for Windows that shows what each Claude Code sessio
 - Questions a session asks, with its options as buttons
 - The plan, recent steps and last terminal output of any session you open
 - An arrow on each row that takes you to the session. A VS Code session opens its own Claude Code tab, and a terminal session brings its terminal window forward.
+- A short pause offer once 5 or more sessions are open, or after 90 minutes of work without a 10-minute break. It offers a minute of slow breathing, or a moment to name how you feel, and nothing you pick is stored. It never appears while a session needs you, and Pause reminders in the tray menu turns it off.
 
 The figures dance while their session works, jump when it needs you and hop once when it finishes. The session you messaged most recently is orange, and older ones shade through green to blue. Sound is off until you turn it on.
 
