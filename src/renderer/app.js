@@ -243,6 +243,75 @@ function Detail({ session }) {
   `;
 }
 
+const FEELINGS = ["Calm", "Anxious", "Frustrated", "Tired"];
+const BREATHE_IN = 4;
+const BREATHE_OUT = 6;
+const BREATHS = 6;
+
+function duration(minutes) {
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+}
+
+// One minute of slow breathing, 4 seconds in and 6 out. The figure grows as you breathe in.
+function Breathing({ onDone }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250);
+    return () => clearInterval(timer);
+  }, []);
+  const cycle = BREATHE_IN + BREATHE_OUT;
+  const finished = elapsed >= cycle * BREATHS;
+  const breathingIn = elapsed % cycle < BREATHE_IN;
+  const breath = Math.min(BREATHS, Math.floor(elapsed / cycle) + 1);
+  return html`
+    <section class="pause breathe" aria-live="polite">
+      <div class=${cx("breath", finished && "still")}><${Figure} n=${0} tone=${0} mood=${finished ? "done" : "idle"} size=${56} /></div>
+      <div class="pause-title">${finished ? "One minute done" : breathingIn ? "Breathe in" : "Breathe out"}</div>
+      ${!finished && html`<div class="pause-text num">${breath} of ${BREATHS}</div>`}
+      <div class="actions">
+        <button class=${finished ? "btn primary" : "link"} onClick=${onDone}>${finished ? "Done" : "Stop"}</button>
+      </div>
+    </section>
+  `;
+}
+
+// A short pause offered after many sessions or a long stretch of work. Nothing chosen here is stored.
+function PauseCard({ offer, startWith = "offer" }) {
+  const [step, setStep] = useState(startWith);
+  const [feeling, setFeeling] = useState("");
+  const close = () => api.closePause();
+  if (step === "breathe") return html`<${Breathing} onDone=${close} />`;
+  if (step === "feel") {
+    return html`
+      <section class="pause">
+        <div class="pause-title">${feeling ? `Feeling ${feeling.toLowerCase()}` : "How are you feeling right now?"}</div>
+        ${feeling
+          ? html`<div class="pause-text">Want to breathe for a minute?</div>`
+          : html`<div class="feelings">
+              ${FEELINGS.map((word) => html`<button key=${word} class="option" onClick=${() => setFeeling(word)}><span class="option-label">${word}</span></button>`)}
+            </div>`}
+        <div class="actions">
+          ${feeling && html`<button class="btn primary" onClick=${() => setStep("breathe")}>Breathe</button>`}
+          <button class="link" onClick=${close}>Done</button>
+        </div>
+      </section>
+    `;
+  }
+  return html`
+    <section class="pause">
+      <div class="pause-title">${offer.reason === "open" ? `${offer.open} sessions open` : `Working for ${duration(offer.minutes)}`}</div>
+      <div class="pause-text">Take a minute before the next step?</div>
+      <div class="actions">
+        <button class="btn primary" onClick=${() => setStep("breathe")}>Breathe</button>
+        <button class="btn" onClick=${() => setStep("feel")}>Name how I feel</button>
+        <button class="link" onClick=${close}>Later</button>
+      </div>
+    </section>
+  `;
+}
+
 function Empty({ connection, onConnect }) {
   const connected = connection.connected;
   return html`
@@ -275,6 +344,7 @@ function App({ boot }) {
   // Position in the list sets each figure's colour, orange at the top to blue at the bottom.
   const sessions = listed.map((session, index) => ({ ...session, tone: listed.length > 1 ? index / (listed.length - 1) : 0 }));
   const [connection, setConnection] = useState(boot.connection);
+  const [pauseOffer, setPauseOffer] = useState(boot.pause ?? null);
   const [sound, setSound] = useState(boot.config.sound);
   const [collapsedPref, setCollapsedPref] = useState(boot.view === "collapsed" || boot.config.collapsed);
   const [openId, setOpenId] = useState(boot.view === "detail" ? boot.sessions.find((session) => !session.request)?.id ?? null : null);
@@ -291,6 +361,7 @@ function App({ boot }) {
       fresh.forEach((id) => heard.current.add(id));
       if (fresh.length && soundOn.current) chime();
       setSessions(state.sessions);
+      setPauseOffer(state.pause ?? null);
     });
     api.onConnection(setConnection);
     const timer = setInterval(() => setTick((value) => value + 1), 15_000);
@@ -366,6 +437,7 @@ function App({ boot }) {
                 ? html`<${Empty} connection=${connection} onConnect=${connect} />`
                 : html`
                     <div class="list">
+                      ${pauseOffer && html`<${PauseCard} offer=${pauseOffer} startWith=${boot.view === "breathe" ? "breathe" : "offer"} />`}
                       ${sessions.map(
                         (session, index) => html`
                           <${Row} key=${session.id} session=${session} index=${index} expanded=${asking && asking.id === session.id} onOpen=${() => setOpenId(session.id)} />

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("huddle", {
   dismiss: (sessionId) => ipcRenderer.send("dismiss", sessionId),
   open: (sessionId) => ipcRenderer.send("open", sessionId),
   minimize: () => ipcRenderer.send("minimize"),
+  closePause: () => ipcRenderer.send("pause-closed"),
   resize: (height) => ipcRenderer.send("resize", height),
   setConfig: (patch) => ipcRenderer.send("config", patch),
 });
